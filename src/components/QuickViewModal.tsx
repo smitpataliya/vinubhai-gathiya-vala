@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react';
-import { SignaturePouchCanvas } from '@/components/SignaturePouchCanvas';
+import { useEffect, useRef, useState } from 'react';
+import { LazySignaturePouchCanvas } from '@/components/LazySignaturePouchCanvas';
 import { BRAND_INFO } from '@/data/farsanCatalog';
+import { useModalAccessibility } from '@/hooks/useModalAccessibility';
+import { useLanguage } from '@/i18n/languageContext';
+import {
+  getLocalizedCollectionLabel,
+  getLocalizedProductDescription,
+  getLocalizedProductTitle,
+} from '@/i18n/productText';
+import { formatProductPriceLabel } from '@/utils/pricing';
 import { buildSingleProductWhatsAppUrl } from '@/utils/whatsappOrder';
 import type { FarsanProduct, PacketWeight } from '@/types/farsan';
 
@@ -20,6 +28,8 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
   const [selectedWeight, setSelectedWeight] = useState<PacketWeight>('250g');
   const [viewMode, setViewMode] = useState<InspectorViewMode>('3d');
   const [resetSignal, setResetSignal] = useState(0);
+  const quickViewDialogRef = useRef<HTMLDivElement | null>(null);
+  const { language, t } = useLanguage();
 
   useEffect(() => {
     if (product) {
@@ -29,17 +39,8 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
     }
   }, [product]);
 
-  useEffect(() => {
-    if (!product) return;
-    /** Close Quick View modal when Escape is pressed. */
-    function handleEscape(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
-  }, [product, onClose]);
+  // Focus trap, Escape to close, background scroll lock and focus return to the opening control.
+  useModalAccessibility(product !== null, quickViewDialogRef, onClose);
 
   if (!product) return null;
 
@@ -53,6 +54,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
   return (
     <div
       id="quick-view-modal"
+      ref={quickViewDialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="qv-title"
@@ -67,7 +69,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close quick view"
+          aria-label={t('quick.closeAria')}
           className="absolute top-4 right-4 z-30 w-9 h-9 rounded-full bg-surface border border-outline-variant flex items-center justify-center hover:bg-surface-container"
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
@@ -85,7 +87,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
                     : 'px-3 py-1 rounded-full text-on-surface font-label text-[11px] uppercase'
                 }
               >
-                3D Model
+                {t('quick.model3d')}
               </button>
               <button
                 type="button"
@@ -96,7 +98,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
                     : 'px-3 py-1 rounded-full text-on-surface font-label text-[11px] uppercase'
                 }
               >
-                Real Photo
+                {t('quick.photo')}
               </button>
             </div>
 
@@ -106,7 +108,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
                 onClick={() => setResetSignal((previousValue) => previousValue + 1)}
                 className="px-2.5 py-1 rounded-full bg-surface border border-outline-variant font-label text-[11px] uppercase text-primary hover:bg-primary hover:text-on-primary transition-colors"
               >
-                Reset
+                {t('common.reset')}
               </button>
             )}
           </div>
@@ -114,20 +116,20 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
           <div className="relative h-64 sm:h-72 w-full rounded-md overflow-hidden flex items-center justify-center">
             {viewMode === '3d' ? (
               <>
-                <SignaturePouchCanvas
+                <LazySignaturePouchCanvas
                   product={product}
                   canvasId="quick-view-3d-canvas"
                   resetSignal={resetSignal}
                 />
                 <span className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-dark-brown/75 text-soft-ivory font-label text-[10px] uppercase tracking-wider pointer-events-none whitespace-nowrap">
-                  Drag 360° to Inspect Front &amp; Back
+                  {t('quick.dragHint')}
                 </span>
               </>
             ) : (
               <img
                 id="qv-img"
                 src={product.imageUrl}
-                alt={product.title}
+                alt={getLocalizedProductTitle(language, product)}
                 className="w-full h-full object-cover rounded-md"
               />
             )}
@@ -136,22 +138,26 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
 
         <div className="flex flex-col gap-gutter-sm">
           <span id="qv-cat" className="font-label text-label-md uppercase text-primary">
-            {product.collectionLabel}
+            {getLocalizedCollectionLabel(language, product)}
           </span>
           <h3 id="qv-title" className="font-headline text-headline-lg-mobile sm:text-headline-lg text-on-surface">
-            {product.title}
+            {getLocalizedProductTitle(language, product)}
           </h3>
-          <span className="font-gujarati text-body-sm text-primary">
-            {product.gujaratiTitle}
-          </span>
+          {language === 'en' && (
+            <span className="font-gujarati text-body-sm text-primary">
+              {product.gujaratiTitle}
+            </span>
+          )}
           <p id="qv-desc" className="font-body text-body-md text-on-surface-variant">
-            {product.description}
+            {getLocalizedProductDescription(language, product)}
           </p>
-          <p className="font-title text-title-md text-on-surface">{BRAND_INFO.pricePlaceholder}</p>
+          <p className="font-title text-title-md text-on-surface">
+            {formatProductPriceLabel(product, selectedWeight, t('common.priceOnRequest'))}
+          </p>
 
           <div className="flex flex-col gap-gutter-xs pt-1">
             <span className="font-label text-label-md uppercase text-on-surface-variant">
-              Select Weight
+              {t('quick.selectWeight')}
             </span>
             <div className="flex flex-wrap items-center gap-gutter-xs">
               {product.availableWeights.map((weightOption) => {
@@ -181,7 +187,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
               onClick={handleConfirmAdd}
               className="w-full px-gutter-lg py-3 rounded-full bg-primary text-on-primary font-label text-label-lg uppercase hover:scale-[1.01] transition-transform"
             >
-              Add to Cart
+              {t('common.addToCart')}
             </button>
 
             <a
@@ -190,7 +196,7 @@ export function QuickViewModal({ product, onClose, onAddToCart }: QuickViewModal
               rel="noopener noreferrer"
               className="w-full px-gutter-lg py-2.5 rounded-full border border-primary text-primary bg-surface font-label text-label-md uppercase text-center hover:bg-primary hover:text-on-primary transition-colors"
             >
-              Order Now on WhatsApp ({BRAND_INFO.orderPhoneDisplay})
+              {t('quick.orderWhatsApp', { phone: BRAND_INFO.orderPhoneDisplay })}
             </a>
           </div>
         </div>

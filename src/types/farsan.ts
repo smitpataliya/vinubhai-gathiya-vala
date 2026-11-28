@@ -23,6 +23,8 @@ export interface FarsanProduct {
   description: string;
   sizesLabel: string;
   availableWeights: PacketWeight[];
+  /** Price in whole rupees per packet weight. Leave a weight out until the owner confirms its price. */
+  pricesByWeight?: Partial<Record<PacketWeight, number>>;
   featuredInGrid?: boolean;
   cardContainerTone: string;
   hoverRotationClass: string;
@@ -41,7 +43,15 @@ export interface SignatureProductSpec {
   headline: string;
   description: string;
   panelSurfaceClass: string;
-  ingredientsText: string;
+  /** Verified ingredients. Leave undefined until the owner confirms them; the row is hidden meanwhile. */
+  ingredientsText?: string;
+}
+
+/** A verified customer review. Only real, owner-approved reviews belong in the catalog. */
+export interface CustomerTestimonial {
+  id: string;
+  quote: string;
+  author: string;
 }
 
 export interface CartItem {
@@ -50,6 +60,8 @@ export interface CartItem {
   size: PacketWeight;
   quantity: number;
   imageUrl: string;
+  /** Unit price in whole rupees captured from the catalog; undefined while the price is unconfirmed. */
+  unitPriceInr?: number;
 }
 
 export interface CategoryChipOption {

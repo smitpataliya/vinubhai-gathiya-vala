@@ -1,13 +1,17 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { useLanguage } from '@/i18n/languageContext';
 import type { FarsanProduct } from '@/types/farsan';
 import { createSculptedPouchMesh, disposeMeshResources } from '@/three/pouchBuilder';
+import { startVisibilityAwareRenderLoop } from '@/three/renderLoop';
 
 interface HeroCarouselCanvasProps {
   products: FarsanProduct[];
   activeIndex: number;
   onSelectIndex: (nextIndex: number) => void;
+  /** Called when the browser drops the WebGL context so the page can swap in the photo carousel. */
+  onWebGLUnavailable?: () => void;
 }
 
 interface FloatingSnackRecord {
@@ -20,6 +24,11 @@ interface FloatingSnackRecord {
 const MOBILE_BREAKPOINT_PX = 768;
 const TABLET_BREAKPOINT_PX = 1024;
 const DRAG_ACTIVATION_PX = 6;
+// Fraction of the canvas width the finger must travel to move the carousel by one product.
+// Scaling by canvas width keeps the swipe feel consistent from small phones to wide desktops.
+const DRAG_WIDTH_FRACTION_PER_STEP_MOBILE = 0.4;
+const DRAG_WIDTH_FRACTION_PER_STEP_TABLET = 0.3;
+const DRAG_WIDTH_FRACTION_PER_STEP_DESKTOP = 0.25;
 const FLICK_DISTANCE_PX = 24;
 const WHEEL_SWIPE_COOLDOWN_MS = 260;
 
@@ -32,10 +41,13 @@ export function HeroCarouselCanvas({
   products,
   activeIndex,
   onSelectIndex,
+  onWebGLUnavailable,
 }: HeroCarouselCanvasProps) {
+  const { t } = useLanguage();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeIndexRef = useRef<number>(activeIndex);
   const onSelectIndexRef = useRef(onSelectIndex);
+  const onWebGLUnavailableRef = useRef(onWebGLUnavailable);
 
   useEffect(() => {
     activeIndexRef.current = activeIndex;
@@ -44,6 +56,10 @@ export function HeroCarouselCanvas({
   useEffect(() => {
     onSelectIndexRef.current = onSelectIndex;
   }, [onSelectIndex]);
+
+  useEffect(() => {
+    onWebGLUnavailableRef.current = onWebGLUnavailable;
+  }, [onWebGLUnavailable]);
 
   useEffect(() => {
     const canvasElement = canvasRef.current;
@@ -277,8 +293,14 @@ export function HeroCarouselCanvas({
       }
 
       if (isHorizontalSwipe) {
-        const dragSensitivity = viewportWidth < MOBILE_BREAKPOINT_PX ? 0.0095 : 0.0055;
-        const angleStep = deltaX * dragSensitivity;
+        const dragWidthFraction =
+          viewportWidth < MOBILE_BREAKPOINT_PX
+            ? DRAG_WIDTH_FRACTION_PER_STEP_MOBILE
+            : viewportWidth < TABLET_BREAKPOINT_PX
+              ? DRAG_WIDTH_FRACTION_PER_STEP_TABLET
+              : DRAG_WIDTH_FRACTION_PER_STEP_DESKTOP;
+        const dragPixelsPerStep = Math.max((canvasElement?.clientWidth ?? 1) * dragWidthFraction, 1);
+        const angleStep = (deltaX / dragPixelsPerStep) * stepAngle;
         currentAngle += angleStep;
         dragVelocity = angleStep;
       }
@@ -377,7 +399,14 @@ export function HeroCarouselCanvas({
       camera.updateProjectionMatrix();
     }
 
+    /** Tell the page the GPU context was lost so it can show the photo carousel instead. */
+    function handleContextLost(contextEvent: Event): void {
+      contextEvent.preventDefault();
+      onWebGLUnavailableRef.current?.();
+    }
+
     handleResize();
+    canvasElement.addEventListener('webglcontextlost', handleContextLost);
     window.addEventListener('resize', handleResize);
     window.addEventListener('scroll', handleScrollParallax, { passive: true });
     canvasElement.addEventListener('pointerdown', handlePointerDown);
@@ -387,11 +416,9 @@ export function HeroCarouselCanvas({
     canvasElement.addEventListener('wheel', handleWheelSwipe, { passive: false });
 
     const clock = new THREE.Clock();
-    let animationFrameId = 0;
 
-    /** Run the WebGL animation loop, smoothly interpolating pouch positions and lighting depth. */
+    /** Render one frame, smoothly interpolating pouch positions and lighting depth. */
     function renderFrame(): void {
-      animationFrameId = requestAnimationFrame(renderFrame);
       const elapsedSeconds = reducedMotion ? 0 : clock.getElapsedTime();
 
       if (!isHorizontalSwipe) {
@@ -451,10 +478,12 @@ export function HeroCarouselCanvas({
       renderer.render(scene, camera);
     }
 
-    renderFrame();
+    // Frames are drawn only while the hero canvas is on screen and the tab is in the foreground.
+    const stopRenderLoop = startVisibilityAwareRenderLoop(canvasElement, renderFrame);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      stopRenderLoop();
+      canvasElement.removeEventListener('webglcontextlost', handleContextLost);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('scroll', handleScrollParallax);
       canvasElement.removeEventListener('pointerdown', handlePointerDown);
@@ -485,7 +514,7 @@ export function HeroCarouselCanvas({
       ref={canvasRef}
       id="hero-3d-canvas"
       className="w-full h-full block cursor-grab active:cursor-grabbing touch-pan-y select-none"
-      aria-label="Interactive 3D carousel of 10 Vinubhai Gathiya Vala snack pouches. Swipe or drag left and right to rotate."
+      aria-label={t('hero.canvasAria', { count: products.length })}
     />
   );
 }

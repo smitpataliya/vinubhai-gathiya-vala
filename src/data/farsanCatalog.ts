@@ -8,13 +8,13 @@ import ratlamiSevImg from '@/assets/products/ratlami-sev.jpg';
 import tikhaGathiyaImg from '@/assets/products/tikha-gathiya.jpg';
 import traditionalGathiyaImg from '@/assets/products/traditional-gathiya.jpg';
 import vanelaGathiyaImg from '@/assets/products/vanela-gathiya.jpg';
-import crispyGathiyaCloseupImg from '@/assets/editorial/crispy-gathiya-closeup.jpg';
-import storyPreparationImg from '@/assets/editorial/story-preparation.png';
 import teaTimeBannerImg from '@/assets/editorial/tea-time-banner.jpg';
+import type { TranslationKey } from '@/i18n/translations';
+import { PRICE_ON_REQUEST_LABEL } from '@/utils/pricing';
 import { ORDER_CONTACT } from '@/utils/whatsappOrder';
 import type {
-  CartItem,
   CategoryChipOption,
+  CustomerTestimonial,
   FarsanProduct,
   PacketWeight,
   SignatureKey,
@@ -31,13 +31,16 @@ export const BRAND_INFO = {
   heroPillLocation: 'Jamnagar, Gujarat',
   heroPillGujarati: '• અસલ ગુજરાતી ફરસાણ',
   mobileHeroGujarati: 'જામનગરનો અસલ સ્વાદ',
-  pricePlaceholder: 'Price on Request',
+  pricePlaceholder: PRICE_ON_REQUEST_LABEL,
   orderPhoneDisplay: ORDER_CONTACT.displayPhone,
 } as const;
 
+// Story images reuse the product photos so no image file is bundled twice. The old
+// editorial/crispy-gathiya-closeup.jpg and editorial/story-preparation.png were byte-identical
+// duplicates of bhavnagari-gathiya.jpg and mixed-farsan.png and are no longer imported.
 export const EDITORIAL_IMAGES = {
-  storyPreparation: storyPreparationImg,
-  crispyGathiyaCloseup: crispyGathiyaCloseupImg,
+  storyPlatter: mixedFarsanImg,
+  gathiyaOnPlate: bhavnagariGathiyaImg,
   teaTimeDesktop: teaTimeBannerImg,
   teaTimeMobile: teaTimeBannerImg,
 } as const;
@@ -292,7 +295,6 @@ export const SIGNATURE_PRODUCTS: Record<SignatureKey, SignatureProductSpec> = {
     description:
       'Experience the familiar taste of traditional Gujarati gathiya, a timeless snack for tea-time and everyday cravings.',
     panelSurfaceClass: 'bg-tertiary-container',
-    ingredientsText: 'Ingredients placeholder (Besan, Edible Oil, Ajwain, Black Pepper, Salt)',
   },
   tikha: {
     key: 'tikha',
@@ -302,7 +304,6 @@ export const SIGNATURE_PRODUCTS: Record<SignatureKey, SignatureProductSpec> = {
     description:
       'Seasoned with vibrant chilli and warm spices for those who love an energetic, flavour-packed crunch.',
     panelSurfaceClass: 'bg-secondary-container',
-    ingredientsText: 'Ingredients placeholder (Besan, Red Chilli, Spices, Edible Oil)',
   },
   sev: {
     key: 'sev',
@@ -312,7 +313,6 @@ export const SIGNATURE_PRODUCTS: Record<SignatureKey, SignatureProductSpec> = {
     description:
       'Fine, airy besan sev crafted to enjoy on its own or sprinkled over your favourite Gujarati snacks.',
     panelSurfaceClass: 'bg-surface-container',
-    ingredientsText: 'Ingredients placeholder (Fine Besan, Turmeric, Edible Oil, Salt)',
   },
   kachori: {
     key: 'kachori',
@@ -322,76 +322,43 @@ export const SIGNATURE_PRODUCTS: Record<SignatureKey, SignatureProductSpec> = {
     description:
       'Bite-sized dry kachoris packed with aromatic sweet and tangy Gujarati spices for effortless sharing.',
     panelSurfaceClass: 'bg-primary-container',
-    ingredientsText: 'Ingredients placeholder (Refined Flour, Moong Dal, Spices, Sugar)',
   },
 };
 
 export const SIGNATURE_WEIGHTS: PacketWeight[] = ['250g', '500g', '1kg'];
 
-export const INITIAL_CART_ITEMS: CartItem[] = [
-  {
-    productId: 'gathiya',
-    title: 'Traditional Gathiya',
-    size: '500g',
-    quantity: 1,
-    imageUrl: FARSAN_PRODUCTS[0].imageUrl,
-  },
-  {
-    productId: 'kachori',
-    title: 'Dry Masala Kachori',
-    size: '250g',
-    quantity: 1,
-    imageUrl: FARSAN_PRODUCTS[4].imageUrl,
-  },
-];
-
-export const QUALITY_PILLARS = [
+/** Quality pillars; titles and descriptions are translation keys resolved by the component. */
+export const QUALITY_PILLARS: Array<{
+  number: string;
+  icon: string;
+  titleKey: TranslationKey;
+  mobileTitleKey?: TranslationKey;
+  descriptionKey: TranslationKey;
+}> = [
   {
     number: '01',
     icon: 'temple_hindu',
-    title: 'Traditional Flavours',
-    description: 'Celebrate the familiar flavours of Gujarati farsan.',
+    titleKey: 'quality.p1.title',
+    descriptionKey: 'quality.p1.description',
   },
   {
     number: '02',
     icon: 'emoji_food_beverage',
-    desktopTitle: 'Snack-Time Favourites',
-    mobileTitle: 'Everyday Favourites',
-    description: 'Discover snacks for tea-time, family gatherings and everyday cravings.',
+    titleKey: 'quality.p2.title',
+    mobileTitleKey: 'quality.p2.mobileTitle',
+    descriptionKey: 'quality.p2.description',
   },
   {
     number: '03',
     icon: 'diversity_3',
-    title: 'Made for Sharing',
-    description: 'Bring home your favourite snacks and share them with everyone.',
+    titleKey: 'quality.p3.title',
+    descriptionKey: 'quality.p3.description',
   },
-] as const;
+];
 
-export const TESTIMONIAL_PLACEHOLDERS = [
-  {
-    id: 'review-1',
-    desktopQuote:
-      'Review placeholder — space for verified customer feedback on Traditional Gathiya and tea-time freshness.',
-    mobileQuote: 'Review placeholder — space for verified customer feedback on Jamnagar gathiya.',
-    author: 'Customer Name Placeholder',
-  },
-  {
-    id: 'review-2',
-    desktopQuote:
-      'Review placeholder — space for verified customer feedback on Jamnagar flavours and family sharing packs.',
-    mobileQuote: 'Review placeholder — space for verified customer feedback on tea-time snacks.',
-    author: 'Customer Name Placeholder',
-  },
-  {
-    id: 'review-3',
-    desktopQuote:
-      'Review placeholder — space for verified customer feedback on crispness and packaging quality.',
-    mobileQuote:
-      'Review placeholder — space for verified customer feedback on crispness and packaging quality.',
-    author: 'Customer Name Placeholder',
-    hideOnMobile: true,
-  },
-] as const;
+// Add only real, owner-approved customer reviews here. While the list is empty the
+// "Loved by Farsan Lovers" section is not rendered at all (no fake quotes or star ratings).
+export const CUSTOMER_TESTIMONIALS: CustomerTestimonial[] = [];
 
 /** Look up a farsan product by its identifier, returning undefined when absent. */
 export function findProductById(productId: string): FarsanProduct | undefined {

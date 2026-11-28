@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react';
-import { BRAND_INFO } from '@/data/farsanCatalog';
+import { useEffect, useRef, useState } from 'react';
+import { findProductById } from '@/data/farsanCatalog';
+import { useModalAccessibility } from '@/hooks/useModalAccessibility';
+import { useLanguage } from '@/i18n/languageContext';
+import { getLocalizedProductTitle } from '@/i18n/productText';
+import {
+  calculateCartSubtotalInr,
+  calculateLineTotalInr,
+  formatInr,
+} from '@/utils/pricing';
 import {
   ORDER_CONTACT,
+  ORDER_FIELD_LIMITS,
   buildWhatsAppOrderMessage,
   buildWhatsAppOrderUrl,
+  generateOrderReference,
   type FulfillmentMode,
 } from '@/utils/whatsappOrder';
 import type { CartItem, PacketWeight } from '@/types/farsan';
@@ -30,6 +40,7 @@ export function CartDrawer({
   onRemoveItem,
   onClearCart,
 }: CartDrawerProps) {
+  const { language, t } = useLanguage();
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>('delivery');
@@ -38,27 +49,23 @@ export function CartDrawer({
   const [validationError, setValidationError] = useState('');
   const [dispatchedOrderUrl, setDispatchedOrderUrl] = useState<string | null>(null);
   const [dispatchedMessage, setDispatchedMessage] = useState<string>('');
+  const [dispatchedOrderReference, setDispatchedOrderReference] = useState<string>('');
   const [copiedOrderText, setCopiedOrderText] = useState(false);
+  const cartDrawerRef = useRef<HTMLElement | null>(null);
 
   const totalPacketCount = items.reduce((runningSum, currentItem) => runningSum + currentItem.quantity, 0);
+  const cartSubtotalInr = calculateCartSubtotalInr(items);
 
   useEffect(() => {
     if (!isOpen) {
       setValidationError('');
       setDispatchedOrderUrl(null);
       setCopiedOrderText(false);
-      return;
     }
+  }, [isOpen]);
 
-    /** Close the shopping bag when the user presses Escape. */
-    function handleEscape(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
+  // Focus trap, Escape to close, background scroll lock and focus return to the opening control.
+  useModalAccessibility(isOpen, cartDrawerRef, onClose);
 
   if (!isOpen) return null;
 
@@ -68,25 +75,31 @@ export function CartDrawer({
     if (items.length === 0) return;
 
     if (!customerName.trim()) {
-      setValidationError('Please enter your name to place the order.');
+      setValidationError(t('cart.errorName'));
       return;
     }
 
     if (fulfillmentMode === 'delivery' && !deliveryAddress.trim()) {
-      setValidationError('Please enter your delivery address or select Store Pickup.');
+      setValidationError(t('cart.errorAddress'));
       return;
     }
 
     setValidationError('');
-    const formattedOrderMessage = buildWhatsAppOrderMessage(items, {
-      customerName,
-      customerPhone,
-      fulfillmentMode,
-      deliveryAddress,
-      orderNotes,
-    });
+    const newOrderReference = generateOrderReference();
+    const formattedOrderMessage = buildWhatsAppOrderMessage(
+      items,
+      {
+        customerName,
+        customerPhone,
+        fulfillmentMode,
+        deliveryAddress,
+        orderNotes,
+      },
+      newOrderReference
+    );
     const whatsappOrderUrl = buildWhatsAppOrderUrl(formattedOrderMessage);
 
+    setDispatchedOrderReference(newOrderReference);
     setDispatchedMessage(formattedOrderMessage);
     setDispatchedOrderUrl(whatsappOrderUrl);
     setCopiedOrderText(false);
@@ -108,9 +121,10 @@ export function CartDrawer({
   return (
     <aside
       id="cart-drawer"
+      ref={cartDrawerRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Shopping Bag & Order Checkout"
+      aria-label={t('cart.dialogAria')}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -121,16 +135,16 @@ export function CartDrawer({
       <div className="bg-surface-container-low w-full max-w-[440px] md:max-w-md max-h-[90vh] md:max-h-full md:h-full rounded-t-xl md:rounded-none p-gutter-lg md:p-gutter-xl border-t md:border-t-0 md:border-l border-outline-variant flex flex-col justify-between gap-gutter-md shadow-[0_-12px_36px_rgba(53,35,28,0.22)] md:shadow-none">
         <div className="flex items-center justify-between pb-gutter-sm border-b border-outline-variant shrink-0">
           <div>
-            <h3 className="font-headline text-headline-md text-on-surface">Your Order Bag</h3>
+            <h3 className="font-headline text-headline-md text-on-surface">{t('cart.title')}</h3>
             <p className="font-body text-body-sm text-on-surface-variant">
-              Direct WhatsApp order to {ORDER_CONTACT.displayPhone}
+              {t('cart.subtitle', { phone: ORDER_CONTACT.displayPhone })}
             </p>
           </div>
           <button
             type="button"
             id="cart-close-btn"
             onClick={onClose}
-            aria-label="Close shopping bag"
+            aria-label={t('cart.closeAria')}
             className="w-10 h-10 md:w-9 md:h-9 rounded-full border border-outline-variant flex items-center justify-center hover:bg-surface-container"
           >
             <span className="material-symbols-outlined text-[18px]">close</span>
@@ -142,14 +156,19 @@ export function CartDrawer({
             {items.length === 0 ? (
               <div className="py-gutter-xl text-center">
                 <p className="font-headline text-title-lg text-on-surface mb-1">
-                  Your shopping bag is empty
+                  {t('cart.emptyTitle')}
                 </p>
                 <p className="font-body text-body-sm text-on-surface-variant">
-                  Explore our Jamnagar farsan varieties to add crispy packs.
+                  {t('cart.emptyBody')}
                 </p>
               </div>
             ) : (
-              items.map((cartItem) => (
+              items.map((cartItem) => {
+                const cartItemProduct = findProductById(cartItem.productId);
+                const cartItemTitle = cartItemProduct
+                  ? getLocalizedProductTitle(language, cartItemProduct)
+                  : cartItem.title;
+                return (
                 <div
                   key={`${cartItem.productId}-${cartItem.size}`}
                   className="flex items-center justify-between gap-3 p-2.5 md:p-3 rounded-lg bg-surface border border-outline-variant"
@@ -157,23 +176,26 @@ export function CartDrawer({
                   <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={cartItem.imageUrl}
-                      alt={cartItem.title}
+                      alt={cartItemTitle}
                       className="w-14 h-14 object-cover rounded-md border border-outline-variant/60 shrink-0"
                     />
                     <div className="min-w-0">
                       <p className="font-title text-body-md md:text-title-md text-on-surface font-bold truncate">
-                        {cartItem.title}
+                        {cartItemTitle}
                       </p>
                       <p className="font-body text-body-sm text-on-surface-variant">
-                        Size: {cartItem.size} • {BRAND_INFO.pricePlaceholder}
+                        {t('cart.size', { size: cartItem.size })} •{' '}
+                        {calculateLineTotalInr(cartItem) === undefined
+                          ? t('common.priceOnRequest')
+                          : t('cart.each', { price: formatInr(cartItem.unitPriceInr ?? 0) })}
                       </p>
                       <button
                         type="button"
                         onClick={() => onRemoveItem(cartItem.productId, cartItem.size)}
-                        aria-label={`Remove ${cartItem.title}`}
+                        aria-label={t('cart.removeAria', { title: cartItemTitle })}
                         className="text-primary hover:underline text-label-md mt-0.5"
                       >
-                        Remove
+                        {t('cart.remove')}
                       </button>
                     </div>
                   </div>
@@ -182,7 +204,7 @@ export function CartDrawer({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity(cartItem.productId, cartItem.size, -1)}
-                      aria-label={`Decrease ${cartItem.title} quantity`}
+                      aria-label={t('cart.decreaseAria', { title: cartItemTitle })}
                       className="w-8 h-8 rounded-full border border-outline-variant flex items-center justify-center font-bold hover:bg-surface-container"
                     >
                       -
@@ -193,14 +215,15 @@ export function CartDrawer({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity(cartItem.productId, cartItem.size, 1)}
-                      aria-label={`Increase ${cartItem.title} quantity`}
+                      aria-label={t('cart.increaseAria', { title: cartItemTitle })}
                       className="w-8 h-8 rounded-full border border-outline-variant flex items-center justify-center font-bold hover:bg-surface-container"
                     >
                       +
                     </button>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -212,14 +235,14 @@ export function CartDrawer({
             >
               <div className="flex items-center justify-between">
                 <span className="font-label text-label-md uppercase tracking-wider text-primary">
-                  Order Details
+                  {t('cart.orderDetails')}
                 </span>
                 <button
                   type="button"
                   onClick={onClearCart}
                   className="font-label text-[11px] uppercase text-on-surface-variant hover:text-primary"
                 >
-                  Clear Bag
+                  {t('cart.clearBag')}
                 </button>
               </div>
 
@@ -233,7 +256,7 @@ export function CartDrawer({
                       : 'py-2 rounded-lg bg-surface border border-outline-variant text-on-surface font-label text-label-md uppercase'
                   }
                 >
-                  Home Delivery
+                  {t('cart.delivery')}
                 </button>
                 <button
                   type="button"
@@ -244,35 +267,40 @@ export function CartDrawer({
                       : 'py-2 rounded-lg bg-surface border border-outline-variant text-on-surface font-label text-label-md uppercase'
                   }
                 >
-                  Store Pickup
+                  {t('cart.pickup')}
                 </button>
               </div>
 
               <div>
                 <label htmlFor="order-customer-name" className="sr-only">
-                  Your Full Name
+                  {t('cart.nameLabel')}
                 </label>
                 <input
                   id="order-customer-name"
                   type="text"
                   required
+                  maxLength={ORDER_FIELD_LIMITS.customerName}
+                  autoComplete="name"
                   value={customerName}
                   onChange={(event) => setCustomerName(event.target.value)}
-                  placeholder="Your Name *"
+                  placeholder={t('cart.namePlaceholder')}
                   className="w-full rounded-lg bg-surface border border-outline-variant px-3 py-2.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
                 />
               </div>
 
               <div>
                 <label htmlFor="order-customer-phone" className="sr-only">
-                  Your Mobile Number
+                  {t('cart.phoneLabel')}
                 </label>
                 <input
                   id="order-customer-phone"
                   type="tel"
+                  inputMode="tel"
+                  maxLength={ORDER_FIELD_LIMITS.customerPhone}
+                  autoComplete="tel"
                   value={customerPhone}
                   onChange={(event) => setCustomerPhone(event.target.value)}
-                  placeholder="Your Mobile Number (Optional)"
+                  placeholder={t('cart.phonePlaceholder')}
                   className="w-full rounded-lg bg-surface border border-outline-variant px-3 py-2.5 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
                 />
               </div>
@@ -280,15 +308,17 @@ export function CartDrawer({
               {fulfillmentMode === 'delivery' && (
                 <div>
                   <label htmlFor="order-delivery-address" className="sr-only">
-                    Delivery Address
+                    {t('cart.addressLabel')}
                   </label>
                   <textarea
                     id="order-delivery-address"
                     rows={2}
                     required
+                    maxLength={ORDER_FIELD_LIMITS.deliveryAddress}
+                    autoComplete="street-address"
                     value={deliveryAddress}
                     onChange={(event) => setDeliveryAddress(event.target.value)}
-                    placeholder="Full Delivery Address & Landmark *"
+                    placeholder={t('cart.addressPlaceholder')}
                     className="w-full rounded-lg bg-surface border border-outline-variant px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary resize-none"
                   />
                 </div>
@@ -296,14 +326,15 @@ export function CartDrawer({
 
               <div>
                 <label htmlFor="order-notes" className="sr-only">
-                  Special Instructions
+                  {t('cart.notesLabel')}
                 </label>
                 <input
                   id="order-notes"
                   type="text"
+                  maxLength={ORDER_FIELD_LIMITS.orderNotes}
                   value={orderNotes}
                   onChange={(event) => setOrderNotes(event.target.value)}
-                  placeholder="Special note (e.g. extra green chilli, gift pack)"
+                  placeholder={t('cart.notesPlaceholder')}
                   className="w-full rounded-lg bg-surface border border-outline-variant px-3 py-2 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
                 />
               </div>
@@ -323,7 +354,13 @@ export function CartDrawer({
                   className="rounded-lg bg-tertiary-container border border-outline-variant p-3 flex flex-col gap-2"
                 >
                   <p className="font-title text-body-sm text-on-tertiary-container">
-                    Order ready for WhatsApp ({ORDER_CONTACT.displayPhone})!
+                    {t('cart.orderReady', {
+                      reference: dispatchedOrderReference,
+                      phone: ORDER_CONTACT.displayPhone,
+                    })}
+                  </p>
+                  <p className="font-body text-body-sm text-on-tertiary-container">
+                    <strong>{t('cart.notPlaced')}</strong> {t('cart.notPlacedHelp')}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <a
@@ -332,20 +369,20 @@ export function CartDrawer({
                       rel="noopener noreferrer"
                       className="px-3 py-1.5 rounded-full bg-success text-on-success font-label text-[11px] uppercase"
                     >
-                      Open WhatsApp
+                      {t('cart.openWhatsApp')}
                     </a>
                     <button
                       type="button"
                       onClick={handleCopyOrderDetails}
                       className="px-3 py-1.5 rounded-full bg-surface border border-outline-variant text-on-surface font-label text-[11px] uppercase"
                     >
-                      {copiedOrderText ? 'Copied!' : 'Copy Order'}
+                      {copiedOrderText ? t('cart.copied') : t('cart.copyOrder')}
                     </button>
                     <a
                       href={ORDER_CONTACT.telHref}
                       className="px-3 py-1.5 rounded-full bg-surface border border-outline-variant text-primary font-label text-[11px] uppercase"
                     >
-                      Call {ORDER_CONTACT.rawNumber}
+                      {t('cart.call', { number: ORDER_CONTACT.rawNumber })}
                     </a>
                   </div>
                 </div>
@@ -354,10 +391,15 @@ export function CartDrawer({
               <div className="pt-2 flex flex-col gap-2">
                 <div className="flex items-center justify-between text-body-sm">
                   <span className="font-title text-on-surface">
-                    Total Items: {totalPacketCount} pack{totalPacketCount === 1 ? '' : 's'}
+                    {t(totalPacketCount === 1 ? 'cart.totalItemsOne' : 'cart.totalItemsMany', {
+                      count: totalPacketCount,
+                    })}
                   </span>
-                  <span className="font-title text-primary">{BRAND_INFO.pricePlaceholder}</span>
+                  <span className="font-title text-primary">
+                    {cartSubtotalInr === null ? t('common.priceOnRequest') : formatInr(cartSubtotalInr)}
+                  </span>
                 </div>
+                <p className="font-body text-[11px] text-on-surface-variant">{t('cart.privacy')}</p>
 
                 <button
                   type="submit"
@@ -367,7 +409,7 @@ export function CartDrawer({
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     send
                   </span>
-                  <span>Place Order on WhatsApp ({ORDER_CONTACT.rawNumber})</span>
+                  <span>{t('cart.submit', { number: ORDER_CONTACT.rawNumber })}</span>
                 </button>
               </div>
             </form>

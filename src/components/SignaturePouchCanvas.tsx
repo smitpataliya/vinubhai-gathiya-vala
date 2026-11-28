@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { FarsanProduct } from '@/types/farsan';
 import { createSculptedPouchMesh, disposeMeshResources } from '@/three/pouchBuilder';
+import { startVisibilityAwareRenderLoop } from '@/three/renderLoop';
 
 interface SignaturePouchCanvasProps {
   product: FarsanProduct;
@@ -158,12 +159,10 @@ export function SignaturePouchCanvas({
     canvasElement.addEventListener('pointercancel', handlePointerUp);
     canvasElement.addEventListener('pointermove', handlePointerMove);
 
-    let animationFrameId = 0;
     const clock = new THREE.Clock();
 
-    /** Render the 3D pouch with drag inertia, gentle float, and optional slow idle spin. */
+    /** Render one frame of the 3D pouch with drag inertia, gentle float, and optional slow idle spin. */
     function renderSignatureScene(): void {
-      animationFrameId = requestAnimationFrame(renderSignatureScene);
       const elapsedSeconds = reducedMotion ? 0 : clock.getElapsedTime();
 
       if (!isDragging) {
@@ -196,10 +195,11 @@ export function SignaturePouchCanvas({
       renderer.render(scene, camera);
     }
 
-    renderSignatureScene();
+    // Frames are drawn only while this canvas is on screen and the tab is in the foreground.
+    const stopRenderLoop = startVisibilityAwareRenderLoop(canvasElement, renderSignatureScene);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      stopRenderLoop();
       window.removeEventListener('resize', handleResize);
       canvasElement.removeEventListener('pointerdown', handlePointerDown);
       canvasElement.removeEventListener('pointerup', handlePointerUp);

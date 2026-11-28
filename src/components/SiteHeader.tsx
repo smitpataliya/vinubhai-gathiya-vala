@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { BRAND_INFO, FARSAN_PRODUCTS } from '@/data/farsanCatalog';
+import { useModalAccessibility } from '@/hooks/useModalAccessibility';
+import { useLanguage } from '@/i18n/languageContext';
+import { doesProductMatchSearch, getLocalizedProductTitle } from '@/i18n/productText';
+import type { TranslationKey } from '@/i18n/translations';
 import { ORDER_CONTACT } from '@/utils/whatsappOrder';
 import type { FarsanProduct } from '@/types/farsan';
 
@@ -11,13 +16,13 @@ interface SiteHeaderProps {
   onQuickViewProduct: (productId: string) => void;
 }
 
-const NAVIGATION_LINKS = [
-  { href: '#hero', label: 'Home', isPrimary: true },
-  { href: '#explore-farsan', label: 'Our Products', isPrimary: false },
-  { href: '#brand-story', label: 'Our Story', isPrimary: false },
-  { href: '#quality-freshness', label: 'Quality & Freshness', isPrimary: false },
-  { href: '#contact-footer', label: 'Contact', isPrimary: false },
-] as const;
+const NAVIGATION_LINKS: Array<{ href: string; labelKey: TranslationKey; isPrimary: boolean }> = [
+  { href: '#hero', labelKey: 'nav.home', isPrimary: true },
+  { href: '#explore-farsan', labelKey: 'nav.products', isPrimary: false },
+  { href: '#brand-story', labelKey: 'nav.story', isPrimary: false },
+  { href: '#quality-freshness', labelKey: 'nav.quality', isPrimary: false },
+  { href: '#contact-footer', labelKey: 'nav.contact', isPrimary: false },
+];
 
 /**
  * Sticky editorial header featuring desktop navigation, tablet/desktop search drawer,
@@ -30,16 +35,18 @@ export function SiteHeader({
   onOpenCart,
   onQuickViewProduct,
 }: SiteHeaderProps) {
+  const { language, t } = useLanguage();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const mobileNavOverlayRef = useRef<HTMLDivElement | null>(null);
+
+  // Focus trap, Escape to close, background scroll lock and focus return for the full-screen menu.
+  useModalAccessibility(isMobileNavOpen, mobileNavOverlayRef, () => setIsMobileNavOpen(false));
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const quickSearchMatches: FarsanProduct[] = normalizedQuery
-    ? FARSAN_PRODUCTS.filter(
-        (productItem) =>
-          productItem.title.toLowerCase().includes(normalizedQuery) ||
-          productItem.collectionLabel.toLowerCase().includes(normalizedQuery) ||
-          productItem.description.toLowerCase().includes(normalizedQuery)
+    ? FARSAN_PRODUCTS.filter((productItem) =>
+        doesProductMatchSearch(productItem, normalizedQuery)
       ).slice(0, 5)
     : [];
 
@@ -103,18 +110,18 @@ export function SiteHeader({
             </span>
             <span className="flex flex-col min-w-0">
               <span className="font-headline text-title-md lg:text-title-lg text-on-surface leading-tight tracking-tight truncate">
-                {BRAND_INFO.englishName}
+                {t('brand.name')}
               </span>
               <span className="font-gujarati text-label-md text-primary tracking-normal truncate lg:hidden">
                 {BRAND_INFO.locationMobile}
               </span>
               <span className="hidden lg:inline font-gujarati text-label-md text-primary tracking-normal">
-                {BRAND_INFO.locationDesktop}
+                {language === 'gu' ? BRAND_INFO.locationMobile : BRAND_INFO.locationDesktop}
               </span>
             </span>
           </a>
 
-          <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-gutter-xl">
+          <nav aria-label={t('nav.primaryAria')} className="hidden lg:flex items-center gap-gutter-xl">
             {NAVIGATION_LINKS.map((linkItem) => (
               <a
                 key={linkItem.href}
@@ -125,16 +132,18 @@ export function SiteHeader({
                     : 'font-label text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-state-change'
                 }
               >
-                {linkItem.label}
+                {t(linkItem.labelKey)}
               </a>
             ))}
           </nav>
 
           <div className="flex items-center gap-gutter-xs md:gap-gutter-sm shrink-0">
+            <LanguageSwitcher />
+
             <button
               id="search-toggle-btn"
               type="button"
-              aria-label="Search farsan"
+              aria-label={t('header.searchButtonAria')}
               aria-expanded={isSearchOpen}
               onClick={() => setIsSearchOpen((previousOpen) => !previousOpen)}
               className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-low border border-outline-variant text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -145,7 +154,7 @@ export function SiteHeader({
             <button
               id="cart-toggle-btn"
               type="button"
-              aria-label={`Open shopping bag, ${totalCartCount} items`}
+              aria-label={t('header.cartAria', { count: totalCartCount })}
               onClick={onOpenCart}
               className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-low border border-outline-variant text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
@@ -165,13 +174,13 @@ export function SiteHeader({
               onClick={onOpenCart}
               className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-primary text-on-primary font-label text-label-lg uppercase tracking-wider transition-transform duration-state-change ease-state-change hover:scale-[1.02] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span>ORDER NOW</span>
+              <span>{t('header.orderNow')}</span>
             </button>
 
             <button
               id="mobile-menu-open"
               type="button"
-              aria-label="Open navigation menu"
+              aria-label={t('header.openMenuAria')}
               aria-expanded={isMobileNavOpen}
               onClick={() => setIsMobileNavOpen(true)}
               className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-full bg-primary text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -191,7 +200,7 @@ export function SiteHeader({
                   type="text"
                   value={searchQuery}
                   onChange={(event) => onSearchQueryChange(event.target.value)}
-                  placeholder="Search Gathiya, Vanela, Ratlami Sev, Kachori, Fafda..."
+                  placeholder={t('header.searchPlaceholder')}
                   autoFocus
                   className="w-full bg-transparent border-none text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-0"
                 />
@@ -201,7 +210,7 @@ export function SiteHeader({
                     onClick={() => onSearchQueryChange('')}
                     className="font-label text-label-md text-on-surface-variant hover:text-primary uppercase"
                   >
-                    Clear
+                    {t('header.clear')}
                   </button>
                 )}
                 <button
@@ -210,7 +219,7 @@ export function SiteHeader({
                   onClick={() => setIsSearchOpen(false)}
                   className="font-label text-label-md text-primary uppercase"
                 >
-                  Close
+                  {t('header.close')}
                 </button>
               </div>
 
@@ -224,13 +233,15 @@ export function SiteHeader({
                         onClick={() => handleSelectSearchProduct(matchedProduct.id)}
                         className="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-surface border border-outline-variant text-body-sm text-on-surface hover:bg-surface-container"
                       >
-                        <span className="font-semibold">{matchedProduct.title}</span>
-                        <span className="text-on-surface-variant">• 3D Quick View</span>
+                        <span className="font-semibold">
+                          {getLocalizedProductTitle(language, matchedProduct)}
+                        </span>
+                        <span className="text-on-surface-variant">{t('header.quickViewSuffix')}</span>
                       </button>
                     ))
                   ) : (
                     <span className="font-body text-body-sm text-on-surface-variant">
-                      No matching farsan found for &ldquo;{searchQuery}&rdquo;.
+                      {t('header.noMatch', { query: searchQuery })}
                     </span>
                   )}
                 </div>
@@ -243,19 +254,20 @@ export function SiteHeader({
       {isMobileNavOpen && (
         <div
           id="mobile-nav-overlay"
+          ref={mobileNavOverlayRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Mobile Navigation"
+          aria-label={t('nav.mobileAria')}
           className="fixed inset-0 z-50 bg-primary text-on-primary flex flex-col justify-between p-gutter-lg overflow-y-auto"
         >
           <div className="flex items-center justify-between">
             <span className="font-headline text-title-lg text-on-primary">
-              {BRAND_INFO.englishName}
+              {t('brand.name')}
             </span>
             <button
               id="mobile-menu-close"
               type="button"
-              aria-label="Close navigation menu"
+              aria-label={t('header.closeMenuAria')}
               onClick={() => setIsMobileNavOpen(false)}
               className="w-11 h-11 rounded-full border border-on-primary/30 flex items-center justify-center text-on-primary"
             >
@@ -265,7 +277,7 @@ export function SiteHeader({
 
           <div className="my-gutter-lg">
             <label htmlFor="mobile-overlay-search" className="sr-only">
-              Search farsan
+              {t('header.searchButtonAria')}
             </label>
             <div className="flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-full bg-on-primary/10 border border-on-primary/25">
               <span className="material-symbols-outlined text-tertiary text-[20px]">search</span>
@@ -274,7 +286,7 @@ export function SiteHeader({
                 type="text"
                 value={searchQuery}
                 onChange={(event) => onSearchQueryChange(event.target.value)}
-                placeholder="Search Gathiya, Sev, Kachori..."
+                placeholder={t('header.searchPlaceholderShort')}
                 className="w-full bg-transparent border-none text-body-md text-on-primary placeholder:text-on-primary/70 focus:outline-none focus:ring-0"
               />
             </div>
@@ -287,14 +299,14 @@ export function SiteHeader({
                     onClick={() => handleSelectSearchProduct(matchedProduct.id)}
                     className="px-gutter-md py-1.5 rounded-full bg-tertiary text-on-tertiary font-label text-label-md"
                   >
-                    {matchedProduct.title}
+                    {getLocalizedProductTitle(language, matchedProduct)}
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          <nav className="flex flex-col gap-gutter-lg my-auto" aria-label="Full-Screen Menu">
+          <nav className="flex flex-col gap-gutter-lg my-auto" aria-label={t('nav.fullScreenAria')}>
             {NAVIGATION_LINKS.map((linkItem) => (
               <a
                 key={linkItem.href}
@@ -302,7 +314,7 @@ export function SiteHeader({
                 onClick={handleMobileNavLinkClick}
                 className="font-display text-display-md-mobile md:text-display-md text-on-primary hover:text-tertiary transition-colors"
               >
-                {linkItem.label}
+                {t(linkItem.labelKey)}
               </a>
             ))}
           </nav>
@@ -314,10 +326,10 @@ export function SiteHeader({
               rel="noopener noreferrer"
               className="font-label text-label-md text-tertiary hover:underline"
             >
-              WhatsApp Order: {ORDER_CONTACT.displayPhone}
+              {t('header.whatsappOrder', { phone: ORDER_CONTACT.displayPhone })}
             </a>
             <span className="font-body text-body-sm text-on-primary/80">
-              {BRAND_INFO.heroPillLocation}
+              {t('hero.pillLocation')}
             </span>
           </div>
         </div>

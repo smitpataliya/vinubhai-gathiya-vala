@@ -1,7 +1,26 @@
-import { useState } from 'react';
-import { BRAND_INFO, HERO_CAROUSEL_PRODUCT_IDS, findProductById } from '@/data/farsanCatalog';
-import { HeroCarouselCanvas } from '@/components/HeroCarouselCanvas';
+import { Suspense, lazy, useState, type ComponentType } from 'react';
+import { HERO_CAROUSEL_PRODUCT_IDS, findProductById } from '@/data/farsanCatalog';
+import { HeroPhotoCarousel } from '@/components/HeroPhotoCarousel';
+import { useLanguage } from '@/i18n/languageContext';
+import { getLocalizedCollectionLabel, getLocalizedProductTitle } from '@/i18n/productText';
+import { isWebGLAvailable } from '@/three/webglSupport';
 import type { FarsanProduct, PacketWeight } from '@/types/farsan';
+
+interface HeroStageProps {
+  products: FarsanProduct[];
+  activeIndex: number;
+  onSelectIndex: (nextIndex: number) => void;
+  onWebGLUnavailable?: () => void;
+}
+
+// The 3D stage (and three.js with it) loads after first paint. If the chunk fails to download,
+// the swipeable photo carousel is used instead so the hero is never empty.
+const HeroCarouselCanvasChunk = lazy(
+  (): Promise<{ default: ComponentType<HeroStageProps> }> =>
+    import('@/components/HeroCarouselCanvas')
+      .then((loadedModule) => ({ default: loadedModule.HeroCarouselCanvas }))
+      .catch(() => ({ default: HeroPhotoCarousel }))
+);
 
 interface HeroSectionProps {
   onQuickViewProduct: (productId: string) => void;
@@ -18,8 +37,11 @@ const HERO_POUCH_PRODUCTS: FarsanProduct[] = HERO_CAROUSEL_PRODUCT_IDS.map((prod
  * pagination dots, and instant Quick View / Add to Cart for the active 3D model.
  */
 export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProps) {
+  const { language, t } = useLanguage();
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isWebGLUsable, setIsWebGLUsable] = useState<boolean>(isWebGLAvailable);
   const activeProduct = HERO_POUCH_PRODUCTS[activeIndex] ?? HERO_POUCH_PRODUCTS[0];
+  const activeProductTitle = getLocalizedProductTitle(language, activeProduct);
 
   /** Cycle to the previous snack pouch in the 3D carousel. */
   function handlePreviousPouch(): void {
@@ -51,29 +73,28 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
         {/* Editorial Top Headline: below 3D stage on mobile, above 3D stage on tablet/desktop */}
         <div className="order-2 md:order-1 text-center max-w-3xl mx-auto z-20 pt-gutter-md md:pt-0 mb-gutter-sm flex flex-col items-center">
           <span className="md:hidden font-gujarati text-label-md text-primary mb-gutter-sm">
-            {BRAND_INFO.mobileHeroGujarati}
+            {t('hero.mobileTag')}
           </span>
 
           <div className="hidden md:inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded-full bg-surface-container-low border border-outline-variant mb-gutter-sm">
             <span className="w-2 h-2 rounded-full bg-secondary" />
             <span className="font-label text-label-md uppercase tracking-widest text-primary">
-              {BRAND_INFO.heroPillLocation}
+              {t('hero.pillLocation')}
             </span>
             <span className="font-gujarati text-body-sm text-on-surface-variant">
-              {BRAND_INFO.heroPillGujarati}
+              {t('hero.pillTag')}
             </span>
           </div>
 
           <h1 className="font-display text-display-xl-mobile md:text-[48px] md:leading-[54px] lg:text-display-xl text-on-surface text-balance uppercase tracking-tight mb-gutter-sm md:mb-gutter-xs">
-            THE TASTE OF AUTHENTIC GUJARAT
+            {t('hero.headline')}
           </h1>
 
           <p className="md:hidden font-body text-body-md text-on-surface-variant text-pretty max-w-xs">
-            Traditional Gujarati farsan, bringing happiness to every bite.
+            {t('hero.subMobile')}
           </p>
           <p className="hidden md:block font-body text-body-md text-on-surface-variant max-w-xl mx-auto text-pretty">
-            Bringing the authentic flavours of Jamnagar to every bite. Swipe or drag left and right
-            to explore our 3D farsan pouches.
+            {t('hero.subDesktop')}
           </p>
         </div>
 
@@ -82,26 +103,47 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
           tabIndex={0}
           onKeyDown={handleStageKeyDown}
           aria-roledescription="carousel"
-          aria-label="3D Farsan Pouches Carousel"
+          aria-label={t('hero.carouselAria')}
           className="order-1 md:order-2 relative w-full h-[380px] md:h-[490px] lg:h-[550px] flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
         >
           <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-low/90 border border-outline-variant/80 text-on-surface-variant font-label text-[11px] uppercase tracking-wider shadow-sm">
             <span className="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">
               swipe
             </span>
-            <span>Swipe / Drag 3D Models</span>
+            <span>{t('hero.swipeHint')}</span>
           </div>
 
-          <HeroCarouselCanvas
-            products={HERO_POUCH_PRODUCTS}
-            activeIndex={activeIndex}
-            onSelectIndex={setActiveIndex}
-          />
+          {isWebGLUsable ? (
+            <Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center pb-16">
+                  <img
+                    src={activeProduct.imageUrl}
+                    alt={activeProductTitle}
+                    className="h-[62%] aspect-square object-cover rounded-xl border border-outline-variant shadow-[0_14px_32px_rgba(53,35,28,0.14)]"
+                  />
+                </div>
+              }
+            >
+              <HeroCarouselCanvasChunk
+                products={HERO_POUCH_PRODUCTS}
+                activeIndex={activeIndex}
+                onSelectIndex={setActiveIndex}
+                onWebGLUnavailable={() => setIsWebGLUsable(false)}
+              />
+            </Suspense>
+          ) : (
+            <HeroPhotoCarousel
+              products={HERO_POUCH_PRODUCTS}
+              activeIndex={activeIndex}
+              onSelectIndex={setActiveIndex}
+            />
+          )}
 
           <button
             type="button"
             id="carousel-prev-btn"
-            aria-label="Previous 3D snack pouch"
+            aria-label={t('hero.prevAria')}
             onClick={handlePreviousPouch}
             className="absolute left-2 md:left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-surface-container-low border border-outline-variant text-on-surface flex items-center justify-center shadow-[0_8px_24px_rgba(53,35,28,0.12)] hover:bg-primary hover:text-on-primary transition-colors"
           >
@@ -114,7 +156,7 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
           <button
             type="button"
             id="carousel-next-btn"
-            aria-label="Next 3D snack pouch"
+            aria-label={t('hero.nextAria')}
             onClick={handleNextPouch}
             className="absolute right-2 md:right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-surface-container-low border border-outline-variant text-on-surface flex items-center justify-center shadow-[0_8px_24px_rgba(53,35,28,0.12)] hover:bg-primary hover:text-on-primary transition-colors"
           >
@@ -134,11 +176,11 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
               >
                 <img
                   src={activeProduct.imageUrl}
-                  alt={activeProduct.title}
+                  alt={activeProductTitle}
                   className="w-7 h-7 rounded-full object-cover border border-outline-variant shrink-0"
                 />
                 <span id="m-active-label" className="font-label text-label-md text-on-surface truncate">
-                  {activeProduct.title}
+                  {activeProductTitle}
                 </span>
               </button>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -147,14 +189,14 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
                   onClick={() => onQuickViewProduct(activeProduct.id)}
                   className="px-2.5 py-1 rounded-full border border-outline-variant bg-surface font-label text-[11px] text-on-surface"
                 >
-                  3D View
+                  {t('common.view3d')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onAddToCart(activeProduct, '250g')}
                   className="px-3 py-1 rounded-full bg-primary text-on-primary font-label text-[11px] uppercase"
                 >
-                  Add
+                  {t('hero.add250')}
                 </button>
               </div>
             </div>
@@ -166,7 +208,7 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
               <div className="flex items-center gap-gutter-sm min-w-0">
                 <img
                   src={activeProduct.imageUrl}
-                  alt={activeProduct.title}
+                  alt={activeProductTitle}
                   className="w-10 h-10 rounded-full object-cover border border-outline-variant shrink-0"
                 />
                 <div className="min-w-0">
@@ -174,10 +216,11 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
                     id="hero-active-title"
                     className="font-headline text-title-md text-on-surface leading-tight truncate"
                   >
-                    {activeProduct.title}
+                    {activeProductTitle}
                   </p>
                   <p id="hero-active-sub" className="font-body text-body-sm text-on-surface-variant truncate">
-                    {activeProduct.subtitle}
+                    {getLocalizedCollectionLabel(language, activeProduct)} •{' '}
+                    {activeProduct.availableWeights.join(' / ')}
                   </p>
                 </div>
               </div>
@@ -188,7 +231,7 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
                   onClick={() => onQuickViewProduct(activeProduct.id)}
                   className="px-gutter-md py-1.5 rounded-full border border-outline-variant bg-surface text-on-surface font-label text-label-md hover:bg-surface-container"
                 >
-                  3D Inspect
+                  {t('hero.inspect3d')}
                 </button>
                 <button
                   type="button"
@@ -196,7 +239,7 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
                   onClick={() => onAddToCart(activeProduct, '250g')}
                   className="px-gutter-md py-1.5 rounded-full bg-primary text-on-primary font-label text-label-md hover:scale-[1.02] transition-transform"
                 >
-                  Add to Cart
+                  {t('hero.add250ToCart')}
                 </button>
               </div>
             </div>
@@ -207,8 +250,8 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
         <div
           id="hero-carousel-dots"
           className="order-2 md:order-2 flex items-center justify-center gap-1.5 mt-gutter-sm z-20"
-          role="tablist"
-          aria-label="Select 3D pouch model"
+          role="group"
+          aria-label={t('hero.selectAria')}
         >
           {HERO_POUCH_PRODUCTS.map((productItem, productIndex) => {
             const isDotActive = productIndex === activeIndex;
@@ -216,9 +259,10 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
               <button
                 key={productItem.id}
                 type="button"
-                role="tab"
-                aria-selected={isDotActive}
-                aria-label={`Focus ${productItem.title} 3D model`}
+                aria-current={isDotActive}
+                aria-label={t('hero.focusAria', {
+                  title: getLocalizedProductTitle(language, productItem),
+                })}
                 onClick={() => setActiveIndex(productIndex)}
                 className={
                   isDotActive
@@ -237,21 +281,21 @@ export function HeroSection({ onQuickViewProduct, onAddToCart }: HeroSectionProp
               href="#explore-farsan"
               className="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3.5 rounded-full bg-primary text-on-primary font-label text-label-lg uppercase tracking-wider transition-transform duration-state-change ease-state-change hover:scale-[1.03] active:scale-[0.98] shadow-[0_10px_24px_rgba(120,31,43,0.22)] md:shadow-[0_14px_28px_rgba(120,31,43,0.22)]"
             >
-              <span className="md:hidden">EXPLORE FARSHAN</span>
-              <span className="hidden md:inline">EXPLORE OUR FARSHAN</span>
+              <span className="md:hidden">{t('hero.exploreMobile')}</span>
+              <span className="hidden md:inline">{t('hero.exploreDesktop')}</span>
             </a>
 
             <a
               href="#best-sellers"
               className="hidden md:inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3.5 rounded-full bg-secondary text-on-secondary font-label text-label-lg uppercase tracking-wider transition-transform duration-state-change ease-state-change hover:scale-[1.03] active:scale-[0.98]"
             >
-              <span>SHOP NOW</span>
+              <span>{t('hero.shopNow')}</span>
             </a>
           </div>
 
           <div className="flex flex-col items-center justify-center gap-1 pt-gutter-xs md:pt-0">
             <span className="hidden md:inline font-label text-label-md uppercase tracking-widest text-on-surface-variant">
-              SCROLL TO DISCOVER
+              {t('hero.scrollHint')}
             </span>
             <span className="material-symbols-outlined text-primary scroll-indicator">
               keyboard_arrow_down

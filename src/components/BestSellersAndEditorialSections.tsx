@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import {
   BEST_SELLER_PRODUCT_IDS,
-  BRAND_INFO,
+  CUSTOMER_TESTIMONIALS,
   EDITORIAL_IMAGES,
-  TESTIMONIAL_PLACEHOLDERS,
   findProductById,
 } from '@/data/farsanCatalog';
+import { useLanguage } from '@/i18n/languageContext';
+import { getLocalizedProductTitle } from '@/i18n/productText';
+import { formatProductPriceLabel } from '@/utils/pricing';
 import { ORDER_CONTACT } from '@/utils/whatsappOrder';
 import type { FarsanProduct, PacketWeight } from '@/types/farsan';
 
@@ -35,6 +37,7 @@ export function BestSellersSection({
   onAddToCart,
   onQuickViewProduct,
 }: BestSellersSectionProps) {
+  const { language, t } = useLanguage();
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef({ isDragging: false, startX: 0, startScrollLeft: 0 });
   const [selectedSizesByProduct, setSelectedSizesByProduct] = useState<
@@ -88,7 +91,7 @@ export function BestSellersSection({
         <div className="px-gutter-md md:px-0 flex items-end justify-between gap-gutter-md mb-gutter-md md:mb-gutter-xl">
           <div>
             <h2 className="font-display text-display-md-mobile md:text-display-lg text-on-surface uppercase">
-              THE CROWD FAVOURITES
+              {t('best.title')}
             </h2>
           </div>
 
@@ -96,7 +99,7 @@ export function BestSellersSection({
             <button
               type="button"
               onClick={() => scrollCarouselBy(-340)}
-              aria-label="Scroll best sellers left"
+              aria-label={t('best.scrollLeftAria')}
               className="w-11 h-11 rounded-full bg-surface border border-outline-variant flex items-center justify-center hover:bg-surface-container"
             >
               <span className="material-symbols-outlined">arrow_back</span>
@@ -104,7 +107,7 @@ export function BestSellersSection({
             <button
               type="button"
               onClick={() => scrollCarouselBy(340)}
-              aria-label="Scroll best sellers right"
+              aria-label={t('best.scrollRightAria')}
               className="w-11 h-11 rounded-full bg-surface border border-outline-variant flex items-center justify-center hover:bg-surface-container"
             >
               <span className="material-symbols-outlined">arrow_forward</span>
@@ -131,25 +134,27 @@ export function BestSellersSection({
                 <button
                   type="button"
                   onClick={() => onQuickViewProduct(productItem.id)}
-                  aria-label={`Inspect 3D model for ${productItem.title}`}
+                  aria-label={t('discovery.inspectAria', {
+                    title: getLocalizedProductTitle(language, productItem),
+                  })}
                   className={`relative ${MD_CARD_TONE_CLASSES[productItem.cardContainerTone] ?? ''} rounded-[10px] md:rounded-lg md:p-3 overflow-hidden flex justify-center w-full`}
                 >
                   <img
                     src={productItem.imageUrl}
-                    alt={productItem.title}
+                    alt={getLocalizedProductTitle(language, productItem)}
                     className="w-full h-40 md:h-48 object-cover rounded-md transition-transform duration-card-hover group-hover:scale-105"
                   />
                   <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-low/95 border border-outline-variant font-label text-[10px] uppercase text-primary shadow-sm">
-                    3D
+                    {t('common.badge3d')}
                   </span>
                 </button>
 
                 <div>
                   <h3 className="font-headline text-title-md md:text-headline-md text-on-surface md:mb-1 whitespace-nowrap">
-                    {productItem.title}
+                    {getLocalizedProductTitle(language, productItem)}
                   </h3>
                   <p className="font-title text-body-sm md:text-title-md text-primary font-bold tabular-nums mb-2 md:mb-gutter-sm">
-                    {BRAND_INFO.pricePlaceholder}
+                    {formatProductPriceLabel(productItem, chosenWeight, t('common.priceOnRequest'))}
                   </p>
                   <div className="flex items-center gap-2 mb-gutter-sm md:mb-gutter-md">
                     {BEST_SELLER_WEIGHTS.map((weightOption) => {
@@ -175,7 +180,7 @@ export function BestSellersSection({
                     onClick={() => onAddToCart(productItem, chosenWeight)}
                     className="w-full py-2.5 rounded-full bg-primary text-on-primary font-label text-label-md uppercase hover:scale-[1.01] transition-transform"
                   >
-                    Add to Cart
+                    {t('common.addToCart')}
                   </button>
                 </div>
               </div>
@@ -191,17 +196,18 @@ export function BestSellersSection({
  * Atmospheric full-bleed Gujarati tea-time experience banner.
  */
 export function TeaTimeBannerSection() {
+  const { t } = useLanguage();
   return (
     <section className="relative overflow-hidden border-b border-outline-variant">
       <div className="relative h-80 md:h-[440px] lg:h-[520px] w-full">
         <img
           src={EDITORIAL_IMAGES.teaTimeMobile}
-          alt="Traditional Gujarati chai with crispy gathiya and sev"
+          alt={t('tea.mobileAlt')}
           className="md:hidden w-full h-full object-cover"
         />
         <img
           src={EDITORIAL_IMAGES.teaTimeDesktop}
-          alt="Traditional Gujarati tea-time scene with masala chai, crispy gathiya, and sev"
+          alt={t('tea.desktopAlt')}
           className="hidden md:block w-full h-full object-cover"
         />
 
@@ -211,7 +217,7 @@ export function TeaTimeBannerSection() {
               ચા અને ગાંઠિયાનો સંગાથ
             </span>
             <h2 className="font-display text-display-md-mobile md:text-display-lg text-soft-ivory uppercase max-w-3xl text-balance">
-              CHAI, FARSHAN &amp; A LITTLE HAPPINESS.
+              {t('tea.headline')}
             </h2>
           </div>
         </div>
@@ -221,57 +227,36 @@ export function TeaTimeBannerSection() {
 }
 
 /**
- * Customer Testimonials section featuring verified-layout placeholder review cards.
+ * Customer Testimonials section showing real, owner-approved reviews from CUSTOMER_TESTIMONIALS.
+ * Renders nothing while no verified reviews exist, so the page never shows fake quotes or star ratings.
  */
 export function TestimonialsSection() {
+  const { t } = useLanguage();
+  if (CUSTOMER_TESTIMONIALS.length === 0) return null;
+
   return (
     <section className="py-section-sm md:py-section-lg bg-surface-container-low md:bg-surface border-b border-outline-variant">
       <div className="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin">
         <div className="md:text-center max-w-xl md:mx-auto mb-gutter-md md:mb-gutter-xl">
           <h2 className="font-display text-display-md-mobile md:text-display-lg text-on-surface uppercase">
-            LOVED BY FARSHAN LOVERS
+            {t('testimonials.title')}
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm md:gap-gutter-lg items-stretch">
-          {TESTIMONIAL_PLACEHOLDERS.map((reviewItem) => {
-            const visibilityClass =
-              'hideOnMobile' in reviewItem && reviewItem.hideOnMobile
-                ? 'hidden md:flex'
-                : 'flex';
-            return (
-              <article
-                key={reviewItem.id}
-                className={`${visibilityClass} bg-surface md:bg-surface-container-low border border-outline-variant rounded-lg md:rounded-xl p-gutter-md md:p-gutter-xl flex-col justify-between gap-gutter-sm md:gap-gutter-md`}
-              >
-                <div>
-                  <div
-                    className="flex items-center gap-1 text-tertiary mb-2 md:mb-gutter-md"
-                    aria-label="Star rating placeholder"
-                  >
-                    {[0, 1, 2, 3, 4].map((starIndex) => (
-                      <span
-                        key={starIndex}
-                        className="material-symbols-outlined text-[16px] md:text-[18px]"
-                        style={{ fontVariationSettings: "'FILL' 1" }}
-                      >
-                        star
-                      </span>
-                    ))}
-                  </div>
-                  <p className="md:hidden font-body text-body-sm text-on-surface-variant mb-2">
-                    {reviewItem.mobileQuote}
-                  </p>
-                  <p className="hidden md:block font-body text-body-md text-on-surface-variant">
-                    {reviewItem.desktopQuote}
-                  </p>
-                </div>
-                <p className="font-title text-body-sm md:text-title-md text-on-surface font-bold md:pt-gutter-sm md:border-t md:border-outline-variant">
-                  {reviewItem.author}
-                </p>
-              </article>
-            );
-          })}
+          {CUSTOMER_TESTIMONIALS.map((reviewItem) => (
+            <article
+              key={reviewItem.id}
+              className="flex bg-surface md:bg-surface-container-low border border-outline-variant rounded-lg md:rounded-xl p-gutter-md md:p-gutter-xl flex-col justify-between gap-gutter-sm md:gap-gutter-md"
+            >
+              <p className="font-body text-body-sm md:text-body-md text-on-surface-variant">
+                {reviewItem.quote}
+              </p>
+              <p className="font-title text-body-sm md:text-title-md text-on-surface font-bold md:pt-gutter-sm md:border-t md:border-outline-variant">
+                {reviewItem.author}
+              </p>
+            </article>
+          ))}
         </div>
       </div>
     </section>
@@ -282,6 +267,7 @@ export function TestimonialsSection() {
  * Editorial Call-To-Action banner with three fanned real product cards and direct WhatsApp ordering.
  */
 export function CtaBannerSection() {
+  const { language, t } = useLanguage();
   const vanelaProduct = findProductById('vanela-gathiya');
   const traditionalProduct = findProductById('gathiya');
   const chavanuProduct = findProductById('chavanu');
@@ -291,18 +277,17 @@ export function CtaBannerSection() {
       <div className="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
         <div className="lg:col-span-7 flex flex-col gap-gutter-md text-center lg:text-left items-center lg:items-start">
           <h2 className="font-display text-display-md-mobile md:text-display-lg text-on-tertiary-container uppercase text-balance">
-            YOUR FAVOURITE FARSHAN IS JUST A CLICK AWAY.
+            {t('cta.headline')}
           </h2>
           <p className="font-body text-body-md md:text-body-lg text-on-surface-variant max-w-xl">
-            Order directly on WhatsApp ({ORDER_CONTACT.displayPhone}) for fresh Jamnagar farsan
-            delivery or store pickup.
+            {t('cta.body', { phone: ORDER_CONTACT.displayPhone })}
           </p>
           <div className="flex flex-wrap items-center justify-center lg:justify-start gap-gutter-sm pt-gutter-sm">
             <a
               href="#explore-farsan"
               className="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-4 rounded-full bg-primary text-on-primary font-label text-label-lg uppercase tracking-wider hover:scale-[1.02] transition-transform"
             >
-              <span>EXPLORE ALL PRODUCTS</span>
+              <span>{t('cta.explore')}</span>
             </a>
             <a
               href={ORDER_CONTACT.whatsappBaseUrl}
@@ -310,7 +295,7 @@ export function CtaBannerSection() {
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-4 rounded-full bg-surface-container-low border border-primary text-primary font-label text-label-lg uppercase tracking-wider hover:bg-primary hover:text-on-primary transition-colors"
             >
-              <span>WhatsApp {ORDER_CONTACT.rawNumber}</span>
+              <span>{t('cta.whatsappButton', { number: ORDER_CONTACT.rawNumber })}</span>
             </a>
           </div>
         </div>
@@ -319,21 +304,21 @@ export function CtaBannerSection() {
           {vanelaProduct && (
             <img
               src={vanelaProduct.imageUrl}
-              alt={vanelaProduct.title}
+              alt={getLocalizedProductTitle(language, vanelaProduct)}
               className="w-24 h-28 sm:w-32 sm:h-36 md:w-36 md:h-40 object-cover rounded-xl border-4 border-surface-container-low packet-3d-shadow -rotate-6"
             />
           )}
           {traditionalProduct && (
             <img
               src={traditionalProduct.imageUrl}
-              alt={traditionalProduct.title}
+              alt={getLocalizedProductTitle(language, traditionalProduct)}
               className="w-28 h-32 sm:w-40 sm:h-44 md:w-44 md:h-48 object-cover rounded-xl border-4 border-surface-container-low packet-3d-shadow z-10 -translate-y-4"
             />
           )}
           {chavanuProduct && (
             <img
               src={chavanuProduct.imageUrl}
-              alt={chavanuProduct.title}
+              alt={getLocalizedProductTitle(language, chavanuProduct)}
               className="w-24 h-28 sm:w-32 sm:h-36 md:w-36 md:h-40 object-cover rounded-xl border-4 border-surface-container-low packet-3d-shadow rotate-6"
             />
           )}

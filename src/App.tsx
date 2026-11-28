@@ -17,46 +17,27 @@ import {
   QualityFreshnessSection,
 } from '@/components/StoryAndQualitySections';
 import { WhatsAppOrderFab } from '@/components/WhatsAppOrderFab';
-import { INITIAL_CART_ITEMS, findProductById } from '@/data/farsanCatalog';
+import { findProductById } from '@/data/farsanCatalog';
+import {
+  MAX_QUANTITY_PER_LINE,
+  loadPersistedCartItems,
+  persistCartItems,
+} from '@/utils/cartStorage';
+import { getUnitPriceInr } from '@/utils/pricing';
 import type { CartItem, FarsanProduct, PacketWeight } from '@/types/farsan';
-
-const CART_STORAGE_KEY = 'vgv_cart_v1';
-
-/**
- * Load persisted shopping bag items from localStorage, falling back cleanly
- * to the initial showcase bag if unavailable or malformed.
- */
-function loadInitialCartItems(): CartItem[] {
-  try {
-    const rawSavedCart = window.localStorage.getItem(CART_STORAGE_KEY);
-    if (!rawSavedCart) return INITIAL_CART_ITEMS;
-    const parsedItems = JSON.parse(rawSavedCart) as CartItem[];
-    if (!Array.isArray(parsedItems)) return INITIAL_CART_ITEMS;
-    return parsedItems.map((savedItem) => {
-      const matchedProduct = findProductById(savedItem.productId);
-      return matchedProduct ? { ...savedItem, imageUrl: matchedProduct.imageUrl } : savedItem;
-    });
-  } catch {
-    return INITIAL_CART_ITEMS;
-  }
-}
 
 /**
  * Root application component coordinating unified shopping bag, localStorage persistence,
  * search query, 3D Quick View modal, and direct WhatsApp ordering to 8780749756.
  */
 export function App() {
-  const [cartItems, setCartItems] = useState<CartItem[]>(loadInitialCartItems);
+  const [cartItems, setCartItems] = useState<CartItem[]>(loadPersistedCartItems);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
-    } catch {
-      // Ignore storage quota or private-mode restrictions.
-    }
+    persistCartItems(cartItems);
   }, [cartItems]);
 
   const totalCartCount = cartItems.reduce((runningSum, item) => runningSum + item.quantity, 0);
@@ -71,7 +52,7 @@ export function App() {
       if (existingItem) {
         return previousItems.map((cartItem) =>
           cartItem.productId === product.id && cartItem.size === size
-            ? { ...cartItem, quantity: cartItem.quantity + 1 }
+            ? { ...cartItem, quantity: Math.min(cartItem.quantity + 1, MAX_QUANTITY_PER_LINE) }
             : cartItem
         );
       }
@@ -83,6 +64,7 @@ export function App() {
           size,
           quantity: 1,
           imageUrl: product.imageUrl,
+          unitPriceInr: getUnitPriceInr(product, size),
         },
       ];
     });
@@ -95,7 +77,10 @@ export function App() {
       previousItems
         .map((cartItem) =>
           cartItem.productId === productId && cartItem.size === size
-            ? { ...cartItem, quantity: cartItem.quantity + delta }
+            ? {
+                ...cartItem,
+                quantity: Math.min(cartItem.quantity + delta, MAX_QUANTITY_PER_LINE),
+              }
             : cartItem
         )
         .filter((cartItem) => cartItem.quantity > 0)

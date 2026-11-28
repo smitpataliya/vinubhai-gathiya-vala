@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import {
-  BRAND_INFO,
   SIGNATURE_PRODUCTS,
   SIGNATURE_WEIGHTS,
   findProductById,
 } from '@/data/farsanCatalog';
-import { SignaturePouchCanvas } from '@/components/SignaturePouchCanvas';
+import { LazySignaturePouchCanvas } from '@/components/LazySignaturePouchCanvas';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useLanguage } from '@/i18n/languageContext';
+import { getLocalizedProductTitle } from '@/i18n/productText';
+import type { TranslationKey } from '@/i18n/translations';
+import { formatProductPriceLabel } from '@/utils/pricing';
 import { buildSingleProductWhatsAppUrl } from '@/utils/whatsappOrder';
 import type { FarsanProduct, PacketWeight, SignatureKey } from '@/types/farsan';
 
@@ -13,11 +17,11 @@ interface SignatureShowcaseSectionProps {
   onAddToCart: (product: FarsanProduct, size: PacketWeight) => void;
 }
 
-const SIGNATURE_TABS: Array<{ key: SignatureKey; label: string }> = [
-  { key: 'gathiya', label: 'Traditional Gathiya' },
-  { key: 'tikha', label: 'Tikha Gathiya' },
-  { key: 'sev', label: 'Sev' },
-  { key: 'kachori', label: 'Kachori' },
+const SIGNATURE_TABS: Array<{ key: SignatureKey; labelKey: TranslationKey }> = [
+  { key: 'gathiya', labelKey: 'signature.tab.gathiya' },
+  { key: 'tikha', labelKey: 'signature.tab.tikha' },
+  { key: 'sev', labelKey: 'signature.tab.sev' },
+  { key: 'kachori', labelKey: 'signature.tab.kachori' },
 ];
 
 /**
@@ -29,9 +33,15 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
   const [activeSignatureKey, setActiveSignatureKey] = useState<SignatureKey>('gathiya');
   const [selectedWeight, setSelectedWeight] = useState<PacketWeight>('250g');
   const [resetSignal, setResetSignal] = useState(0);
+  const { language, t } = useLanguage();
+  // Both layouts live in the DOM (one is display:none); mount only the matching 3D canvas
+  // so a second WebGL context is never created for the hidden layout.
+  const isDesktopViewport = useMediaQuery('(min-width: 768px)');
 
   const activeSpec = SIGNATURE_PRODUCTS[activeSignatureKey];
   const activeProduct = findProductById(activeSpec.productId);
+  const activeProductTitle = activeProduct ? getLocalizedProductTitle(language, activeProduct) : '';
+  const priceOnRequestLabel = t('common.priceOnRequest');
 
   /** Add the currently spotlighted product and selected weight to the shopping bag. */
   function handleAddSignature(): void {
@@ -45,13 +55,13 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
       id="signature-showcase"
       className="py-section-sm md:py-section-lg bg-primary text-on-primary md:bg-surface md:text-on-surface border-b border-outline-variant"
     >
-      {/* Mobile Signature Spotlight (Contrasting Deep Maroon with Real 3D Model + Real Photo) */}
+      {/* Mobile Signature Spotlight (Contrasting Deep Maroon with 3D Model + Photo) */}
       <div className="md:hidden px-gutter-md flex flex-col gap-gutter-md">
         <span className="font-label text-label-md uppercase tracking-widest text-tertiary">
-          Interactive 3D Spotlight
+          {t('signature.eyebrow')}
         </span>
         <h2 className="font-display text-display-lg-mobile text-on-primary uppercase text-balance">
-          {activeSpec.headline}
+          {t(`signature.${activeSignatureKey}.headline` as TranslationKey)}
         </h2>
 
         <div className="flex items-center gap-gutter-xs overflow-x-auto no-scrollbar">
@@ -68,27 +78,27 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
                     : 'shrink-0 px-gutter-md py-1.5 rounded-full border border-on-primary/35 text-on-primary font-label text-label-md'
                 }
               >
-                {tabItem.label}
+                {t(tabItem.labelKey)}
               </button>
             );
           })}
         </div>
 
         <div className="relative bg-surface-container-low/10 border border-on-primary/20 rounded-lg h-[310px] overflow-hidden">
-          {activeProduct && (
+          {activeProduct && !isDesktopViewport && (
             <>
-              <SignaturePouchCanvas
+              <LazySignaturePouchCanvas
                 product={activeProduct}
                 canvasId="mobile-signature-3d-canvas"
                 resetSignal={resetSignal}
               />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-dark-brown/75 text-soft-ivory font-label text-[11px] uppercase tracking-wider pointer-events-none">
-                Drag 360°
+                {t('signature.drag360')}
               </span>
               <div className="absolute bottom-3 right-3 w-20 h-20 rounded-lg overflow-hidden border-2 border-tertiary shadow-lg pointer-events-none">
                 <img
                   src={activeProduct.imageUrl}
-                  alt={activeProduct.title}
+                  alt={activeProductTitle}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -97,7 +107,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
         </div>
 
         <p className="font-body text-body-md text-on-primary/90 text-pretty">
-          {activeSpec.description}
+          {t(`signature.${activeSignatureKey}.description` as TranslationKey)}
         </p>
 
         <div className="flex items-center gap-gutter-sm">
@@ -122,7 +132,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
 
         <div className="flex items-center justify-between gap-2 pt-gutter-sm border-t border-on-primary/20">
           <span className="font-title text-title-md text-on-primary">
-            {BRAND_INFO.pricePlaceholder}
+            {formatProductPriceLabel(activeProduct, selectedWeight, priceOnRequestLabel)}
           </span>
           <div className="flex items-center gap-2">
             {activeProduct && (
@@ -132,7 +142,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
                 rel="noopener noreferrer"
                 className="px-3.5 py-2.5 rounded-full border border-tertiary text-tertiary font-label text-label-md uppercase"
               >
-                WhatsApp
+                {t('common.whatsapp')}
               </a>
             )}
             <button
@@ -140,7 +150,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
               onClick={handleAddSignature}
               className="px-gutter-lg py-2.5 rounded-full bg-tertiary text-on-tertiary font-label text-label-lg uppercase"
             >
-              Add to Cart
+              {t('common.addToCart')}
             </button>
           </div>
         </div>
@@ -151,22 +161,21 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
         <div className="flex flex-wrap items-center justify-between gap-gutter-md mb-gutter-xl">
           <div>
             <span className="font-label text-label-md uppercase tracking-widest text-primary">
-              Interactive 3D Spotlight
+              {t('signature.eyebrow')}
             </span>
             <h2 className="font-display text-display-md text-on-surface uppercase mt-1">
-              Spotlight on Craft
+              {t('signature.title')}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-gutter-sm" role="tablist" aria-label="Signature Products">
+          <div className="flex flex-wrap items-center gap-gutter-sm" role="group" aria-label={t('signature.groupAria')}>
             {SIGNATURE_TABS.map((tabItem) => {
               const isTabActive = activeSignatureKey === tabItem.key;
               return (
                 <button
                   key={tabItem.key}
                   type="button"
-                  role="tab"
-                  aria-selected={isTabActive}
+                  aria-pressed={isTabActive}
                   onClick={() => setActiveSignatureKey(tabItem.key)}
                   className={
                     isTabActive
@@ -174,7 +183,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
                       : 'sig-tab px-gutter-md py-2 rounded-full bg-surface-container-low border border-outline-variant text-on-surface font-label text-label-md hover:bg-surface-container'
                   }
                 >
-                  {tabItem.label}
+                  {t(tabItem.labelKey)}
                 </button>
               );
             })}
@@ -186,9 +195,9 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
           className={`${activeSpec.panelSurfaceClass} rounded-xl border border-outline-variant p-gutter-xl lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center transition-colors duration-surface-enter`}
         >
           <div className="lg:col-span-6 relative flex items-center justify-center h-[380px] lg:h-[430px]">
-            {activeProduct && (
+            {activeProduct && isDesktopViewport && (
               <>
-                <SignaturePouchCanvas
+                <LazySignaturePouchCanvas
                   product={activeProduct}
                   canvasId="signature-3d-canvas"
                   resetSignal={resetSignal}
@@ -198,20 +207,20 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
                     <span className="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">
                       360
                     </span>
-                    Drag 360° to Inspect
+                    {t('signature.drag360Inspect')}
                   </span>
                   <button
                     type="button"
                     onClick={() => setResetSignal((previousValue) => previousValue + 1)}
                     className="px-2.5 py-1 rounded-full bg-surface-container-low/95 border border-outline-variant font-label text-[11px] uppercase text-primary hover:bg-primary hover:text-on-primary transition-colors"
                   >
-                    Reset
+                    {t('common.reset')}
                   </button>
                 </div>
                 <div className="hidden sm:block absolute bottom-2 right-2 w-40 rounded-lg overflow-hidden border-4 border-surface-container-low shadow-[0_16px_32px_rgba(53,35,28,0.16)] z-20">
                   <img
                     src={activeProduct.imageUrl}
-                    alt={`Real studio photograph of ${activeProduct.title}`}
+                    alt={t('signature.photoAlt', { title: activeProductTitle })}
                     className="w-full h-32 object-cover"
                   />
                 </div>
@@ -224,21 +233,21 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
               id="sig-badge"
               className="inline-flex self-start px-gutter-md py-1 rounded-full bg-primary text-on-primary font-label text-label-md uppercase tracking-wider"
             >
-              {activeSpec.badge}
+              {t(`signature.${activeSignatureKey}.badge` as TranslationKey)}
             </span>
             <h3
               id="sig-headline"
               className="font-display text-display-md lg:text-display-lg text-on-surface text-balance uppercase"
             >
-              {activeSpec.headline}
+              {t(`signature.${activeSignatureKey}.headline` as TranslationKey)}
             </h3>
             <p id="sig-desc" className="font-body text-body-lg text-on-surface-variant text-pretty">
-              {activeSpec.description}
+              {t(`signature.${activeSignatureKey}.description` as TranslationKey)}
             </p>
 
             <div className="flex flex-col gap-gutter-xs pt-gutter-sm">
               <span className="font-label text-label-md uppercase text-on-surface-variant">
-                Select Packet Weight
+                {t('signature.selectWeight')}
               </span>
               <div className="flex items-center gap-gutter-sm">
                 {SIGNATURE_WEIGHTS.map((weightOption) => {
@@ -264,20 +273,22 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md py-gutter-md border-y border-outline-variant">
               <div>
                 <span className="font-label text-label-md uppercase text-on-surface-variant block">
-                  Price
+                  {t('signature.price')}
                 </span>
                 <span className="font-title text-title-lg text-on-surface tabular-nums">
-                  {BRAND_INFO.pricePlaceholder}
+                  {formatProductPriceLabel(activeProduct, selectedWeight, priceOnRequestLabel)}
                 </span>
               </div>
-              <div>
-                <span className="font-label text-label-md uppercase text-on-surface-variant block">
-                  Ingredients
-                </span>
-                <span id="sig-ingredients" className="font-body text-body-sm text-on-surface-variant">
-                  {activeSpec.ingredientsText}
-                </span>
-              </div>
+              {activeSpec.ingredientsText && (
+                <div>
+                  <span className="font-label text-label-md uppercase text-on-surface-variant block">
+                    {t('signature.ingredients')}
+                  </span>
+                  <span id="sig-ingredients" className="font-body text-body-sm text-on-surface-variant">
+                    {activeSpec.ingredientsText}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-gutter-sm">
@@ -290,7 +301,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   shopping_bag
                 </span>
-                <span>Add to Cart</span>
+                <span>{t('common.addToCart')}</span>
               </button>
 
               {activeProduct && (
@@ -300,7 +311,7 @@ export function SignatureShowcaseSection({ onAddToCart }: SignatureShowcaseSecti
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-3.5 rounded-full border border-primary text-primary bg-surface-container-low font-label text-label-lg uppercase tracking-wider hover:bg-primary hover:text-on-primary transition-colors"
                 >
-                  <span>Order on WhatsApp</span>
+                  <span>{t('signature.orderWhatsApp')}</span>
                 </a>
               )}
             </div>

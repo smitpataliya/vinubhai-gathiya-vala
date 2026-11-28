@@ -157,6 +157,21 @@
   --ease-float-gentle: ease-in-out;
 }
 
+/* Gujarati mode: Playfair Display and Manrope have no Gujarati glyphs, so use Noto Sans Gujarati
+   everywhere, and drop letter-spacing because it breaks Gujarati conjunct shaping. */
+html[lang="gu"] body,
+html[lang="gu"] .font-display,
+html[lang="gu"] .font-headline,
+html[lang="gu"] .font-title,
+html[lang="gu"] .font-body,
+html[lang="gu"] .font-label {
+  font-family: var(--font-gujarati);
+}
+
+html[lang="gu"] * {
+  letter-spacing: normal !important;
+}
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;
